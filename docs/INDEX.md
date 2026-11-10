@@ -8,6 +8,7 @@
 | [SDK.md](SDK.md) | App & agent authors | Python `CaasClient` + MCP server tools |
 | [MULTI_SCOPE.md](MULTI_SCOPE.md) | Product / security | Six scopes, ACLs, lifecycle |
 | [POSTGRES.md](POSTGRES.md) | Operators | Postgres, pgvector, RLS, outbox |
+| [REDIS.md](REDIS.md) | Operators | Redis working memory + BM25/keyword/semantic index |
 | [GRAPH.md](GRAPH.md) | Engineers | Temporal property graph model |
 | [COMPACTION.md](COMPACTION.md) | ADK integrators | Session compaction vs durable memory |
 | [../examples/README.md](../examples/README.md) | Developers | Personal / team / org assistant samples |

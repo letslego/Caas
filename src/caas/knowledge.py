@@ -1,41 +1,32 @@
-"""Knowledge plane: document ingest + hybrid lexical search over chunks."""
+"""Knowledge plane: document ingest + hybrid BM25 / keyword / semantic search."""
 from __future__ import annotations
 
-import math
-import re
 import uuid
-from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
+from .embeddings import Embedder, HashingEmbedder, default_embedder
 from .multiscope import Principal
-
-TOKEN = re.compile(r"[a-z0-9_]+", re.I)
+from .search import (
+    SEARCH_MODES,
+    LocalSearchIndex,
+    SearchDocument,
+    SearchIndex,
+    chunk_text,
+    tokenize,
+)
 
 
 def utc() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def tokenize(text: str) -> list[str]:
-    return TOKEN.findall(text.casefold())
-
-
-def chunk_text(text: str, size: int = 800, overlap: int = 100) -> list[str]:
-    text = text.strip()
-    if not text:
-        return []
-    if len(text) <= size:
-        return [text]
-    parts = []
-    i = 0
-    while i < len(text):
-        parts.append(text[i : i + size])
-        i += max(1, size - overlap)
-    return parts
-
-
 class KnowledgeMixin:
+    """Expects host to provide SQL layer helpers and optional ``search_index``."""
+
+    search_index: SearchIndex
+    embedder: Embedder
+
     def ingest_document(
         self,
         p: Principal,
@@ -57,23 +48,74 @@ class KnowledgeMixin:
                VALUES(?,?,?,?,?,?,?)""",
             (doc_id, p.tenant, title, source, visibility, p.subject, utc()),
         )
+        embedder = getattr(self, "embedder", None) or default_embedder()
+        index = getattr(self, "search_index", None)
         for i, ch in enumerate(chunks):
+            cid = uuid.uuid4().hex
             self._layer_execute(
                 """INSERT INTO knowledge_chunks(id, document_id, tenant, ordinal, content)
                    VALUES(?,?,?,?,?)""",
-                (uuid.uuid4().hex, doc_id, p.tenant, i, ch),
+                (cid, doc_id, p.tenant, i, ch),
             )
+            if index is not None:
+                emb = embedder.embed([f"{title}\n{ch}"])[0]
+                index.upsert(
+                    SearchDocument(
+                        id=cid,
+                        document_id=doc_id,
+                        tenant=p.tenant,
+                        title=title,
+                        content=ch,
+                        source=source,
+                        visibility=visibility,
+                        owner=p.subject,
+                        ordinal=i,
+                        embedding=emb,
+                    )
+                )
         self._layer_commit()
         return {"id": doc_id, "title": title, "chunks": len(chunks), "source": source}
 
     def search_knowledge(
-        self, p: Principal, query: str, *, limit: int = 8
+        self,
+        p: Principal,
+        query: str,
+        *,
+        limit: int = 8,
+        mode: str = "hybrid",
     ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 50:
             raise ValueError("limit out of range")
-        q_tokens = tokenize(query)
-        if not q_tokens:
+        if mode not in SEARCH_MODES:
+            raise ValueError(f"mode must be one of {sorted(SEARCH_MODES)}")
+        if mode != "semantic" and not tokenize(query):
             return []
+
+        index = getattr(self, "search_index", None)
+        if index is not None:
+            docs = getattr(index, "_docs", None)
+            use_index = True
+            if isinstance(docs, dict):
+                use_index = any(d.tenant == p.tenant for d in docs.values())
+                if not use_index and type(index).__name__ == "RedisSearchIndex":
+                    use_index = True
+            if use_index:
+                hits = index.search(
+                    p.tenant, query, mode=mode, limit=limit, subject=p.subject
+                )
+                if hits or type(index).__name__ == "RedisSearchIndex":
+                    return [h.as_dict() for h in hits]
+
+        return self._search_knowledge_sql(p, query, limit=limit, mode=mode)
+
+    def _search_knowledge_sql(
+        self,
+        p: Principal,
+        query: str,
+        *,
+        limit: int,
+        mode: str,
+    ) -> list[dict[str, Any]]:
         rows = self._layer_fetchall(
             """SELECT c.id, c.content, c.ordinal, d.id AS document_id, d.title, d.source, d.visibility, d.owner
                FROM knowledge_chunks c
@@ -81,44 +123,29 @@ class KnowledgeMixin:
                WHERE c.tenant=?""",
             (p.tenant,),
         )
-        # Document frequency for IDF
-        df: Counter[str] = Counter()
-        docs_tokens: list[tuple[Any, list[str]]] = []
+        embedder = getattr(self, "embedder", None) or HashingEmbedder()
+        tmp = LocalSearchIndex(embedder)
         for r in rows:
             if r["visibility"] == "restricted" and r["owner"] not in {None, p.subject}:
                 continue
-            toks = tokenize(r["content"])
-            docs_tokens.append((r, toks))
-            for t in set(toks):
-                df[t] += 1
-        n = max(1, len(docs_tokens))
-        scored = []
-        qset = Counter(q_tokens)
-        for r, toks in docs_tokens:
-            if not any(t in df and t in toks for t in q_tokens):
-                continue
-            tf = Counter(toks)
-            score = 0.0
-            for t, qf in qset.items():
-                if t not in tf:
-                    continue
-                idf = math.log(1 + n / (1 + df[t]))
-                score += qf * (tf[t] / len(toks)) * idf
-            if score <= 0:
-                continue
-            scored.append((score, r))
-        scored.sort(key=lambda x: x[0], reverse=True)
-        out = []
-        for score, r in scored[:limit]:
-            out.append(
-                {
-                    "id": r["id"],
-                    "document_id": r["document_id"],
-                    "title": r["title"],
-                    "source": r["source"],
-                    "ordinal": r["ordinal"],
-                    "content": r["content"],
-                    "score": round(score, 6),
-                }
+            emb = embedder.embed([f"{r['title']}\n{r['content']}"])[0]
+            tmp.upsert(
+                SearchDocument(
+                    id=r["id"],
+                    document_id=r["document_id"],
+                    tenant=p.tenant,
+                    title=r["title"],
+                    content=r["content"],
+                    source=r["source"],
+                    visibility=r["visibility"],
+                    owner=r["owner"],
+                    ordinal=r["ordinal"],
+                    embedding=emb,
+                )
             )
-        return out
+        return [
+            h.as_dict()
+            for h in tmp.search(
+                p.tenant, query, mode=mode, limit=limit, subject=p.subject
+            )
+        ]

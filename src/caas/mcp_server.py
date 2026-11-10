@@ -336,6 +336,18 @@ def caas_ingest_document(title: str, content: str, source: str) -> str:
 
 
 @mcp.tool()
+def caas_search_knowledge(
+    query: str, limit: int = 8, mode: str = "hybrid"
+) -> str:
+    """Search knowledge with mode=hybrid|bm25|keyword|semantic."""
+    try:
+        with _client() as c:
+            return _ok(c.search_knowledge(query, limit=limit, mode=mode))
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
 def caas_assemble_context(
     session_id: str,
     query: str,

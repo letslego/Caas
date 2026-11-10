@@ -1,6 +1,6 @@
 """Enterprise Context-as-a-Service reference implementation."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 from .context_service import ContextService, open_context
 from .factory import open_memory
