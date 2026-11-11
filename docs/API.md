@@ -174,7 +174,9 @@ Bounded BFS: `{src_label, dst_label, max_hops?, relation?, …}`.
 ## Knowledge
 
 ### `POST /v1/knowledge/documents` — `{title,content,source,visibility?}`
-### `POST /v1/knowledge/search` — `{query,limit?}`
+### `POST /v1/knowledge/search` — `{query,limit?,mode?}`
+
+`mode`: `hybrid` (default) | `bm25` | `keyword` | `semantic`. Hybrid fuses the three channels with Reciprocal Rank Fusion. See [REDIS.md](REDIS.md).
 
 ## Assemble
 

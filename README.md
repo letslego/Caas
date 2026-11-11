@@ -63,6 +63,16 @@ CAAS_UNSAFE_DEV_HEADERS=1 caas-api --host 127.0.0.1 --port 8080
 CAAS_BASE_URL=http://127.0.0.1:8080 CAAS_TENANT=acme CAAS_SUBJECT=alice caas-mcp
 ```
 
+### Redis (optional working memory + knowledge index)
+
+```bash
+docker compose up -d redis
+export CAAS_REDIS_URL=redis://127.0.0.1:6379/0
+pip install -e '.[dev,redis]'
+```
+
+Knowledge search modes: `hybrid` | `bm25` | `keyword` | `semantic`. See [docs/REDIS.md](docs/REDIS.md).
+
 ## Multi-scope assistants (v0.5)
 
 Personal, team, project, organization, agent, and task memory with tenant isolation, explicit grants, purpose/classification controls, versioning, promotion, provenance manifests, outbox → pgvector, and a temporal property graph. Use `caas.CaasClient` or `caas-mcp` from agents.

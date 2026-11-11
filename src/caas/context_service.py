@@ -5,12 +5,15 @@ import json
 from typing import Any
 
 from .assemble import assemble_pack
+from .embeddings import default_embedder
 from .episodes import EpisodesMixin
 from .knowledge import KnowledgeMixin
 from .layers_sql import POSTGRES_LAYERS, SQLITE_LAYERS
 from .multiscope import Denied, Principal
 from .ops import OpsMixin
 from .profile import ProfileMixin
+from .redis_backend import open_search_index, open_working_backend
+from .search import SearchIndex
 from .working import WorkingMemory
 
 
@@ -79,9 +82,25 @@ class _PostgresLayers:
 class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
     """Facade over durable Memory/PostgresMemory + hot/warm planes."""
 
-    def __init__(self, memory, working: WorkingMemory | None = None):
+    def __init__(
+        self,
+        memory,
+        working: WorkingMemory | None = None,
+        *,
+        search_index: SearchIndex | None = None,
+        embedder=None,
+        redis_url: str | None = None,
+    ):
         self.memory = memory
-        self.working = working or WorkingMemory()
+        self.embedder = embedder or getattr(memory, "embedder", None) or default_embedder()
+        if working is not None:
+            self.working = working
+        else:
+            backend = open_working_backend(redis_url)
+            self.working = WorkingMemory(backend=backend) if backend else WorkingMemory()
+        self.search_index: SearchIndex = search_index or open_search_index(
+            redis_url, embedder=self.embedder
+        )
         if type(memory).__name__ == "PostgresMemory":
             self._layers = _PostgresLayers(memory.conn)
         else:
@@ -150,6 +169,44 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
     def search_knowledge(self, p: Principal, query: str, **kw):
         self._bind_tenant(p)
         return KnowledgeMixin.search_knowledge(self, p, query, **kw)
+
+    def reindex_knowledge(self, p: Principal) -> dict[str, int]:
+        """Rebuild the searchable index for a tenant from durable SQL chunks."""
+        self._bind_tenant(p)
+        from .search import SearchDocument
+
+        rows = self._layer_fetchall(
+            """SELECT c.id, c.content, c.ordinal, d.id AS document_id, d.title, d.source, d.visibility, d.owner
+               FROM knowledge_chunks c
+               JOIN knowledge_documents d ON d.id = c.document_id
+               WHERE c.tenant=?""",
+            (p.tenant,),
+        )
+        # Clear local docs for tenant when possible
+        docs = getattr(self.search_index, "_docs", None)
+        if isinstance(docs, dict):
+            for did, d in list(docs.items()):
+                if d.tenant == p.tenant:
+                    self.search_index.delete(did)
+        n = 0
+        for r in rows:
+            emb = self.embedder.embed([f"{r['title']}\n{r['content']}"])[0]
+            self.search_index.upsert(
+                SearchDocument(
+                    id=r["id"],
+                    document_id=r["document_id"],
+                    tenant=p.tenant,
+                    title=r["title"],
+                    content=r["content"],
+                    source=r["source"],
+                    visibility=r["visibility"],
+                    owner=r["owner"],
+                    ordinal=r["ordinal"],
+                    embedding=emb,
+                )
+            )
+            n += 1
+        return {"indexed": n}
 
     def set_kill_switch(self, p: Principal, engaged: bool, reason: str = ""):
         self._bind_tenant(p)
@@ -237,4 +294,14 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
 def open_context(url: str | None = None, **kwargs) -> ContextService:
     from .factory import open_memory
 
-    return ContextService(open_memory(url, **kwargs))
+    redis = kwargs.pop("redis_url", None)
+    search_index = kwargs.pop("search_index", None)
+    working = kwargs.pop("working", None)
+    embedder = kwargs.pop("embedder", None)
+    return ContextService(
+        open_memory(url, **kwargs),
+        working=working,
+        search_index=search_index,
+        embedder=embedder,
+        redis_url=redis,
+    )

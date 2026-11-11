@@ -47,10 +47,10 @@ Industry-shaped NFRs for an enterprise context / memory service. **Targets are d
 
 | Memlayer capability | NFR driver | CaaS plane |
 |---|---|---|
-| Redis working memory | Latency / session continuity | **Working** |
+| Redis working memory | Latency / session continuity | **Working** (`RedisWorkingBackend` when `CAAS_REDIS_URL` set) |
 | Profile facts + revision cache | Latency / personalization | **Profile** |
 | Episodes | Durable event recall | **Episodic** |
-| Knowledge HNSW+BM25 | Retrieval quality | **Knowledge** (+ existing durable/pgvector) |
+| Knowledge HNSW+BM25 | Retrieval quality | **Knowledge** (`LocalSearchIndex` / RediSearch: BM25 + keyword + semantic RRF) |
 | assembleContext | Latency + capacity | **Context compiler** |
 | Caps / kill switch / audit | Security / capacity | **Operational** |
 | ADK Atlas persona | Agent UX | Integration (adapter; persona stays in ADK host) |

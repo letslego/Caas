@@ -36,7 +36,7 @@ NFRs (latency classes, durability, isolation, security): [NFR.md](NFR.md).
                                                 outbox workers
 ```
 
-\*Redis is optional. The reference ships an in-process CAS+TTL working store that implements the same interface.
+\*Redis is optional. The reference ships an in-process CAS+TTL working store and an in-process BM25/keyword/semantic knowledge index. Set `CAAS_REDIS_URL` to use `RedisWorkingBackend` and (with Redis Stack) a RediSearch HASH index — see [REDIS.md](REDIS.md).
 
 ## Memory planes
 

@@ -1,6 +1,8 @@
 """Hot working-memory plane (session turns) with CAS + TTL.
 
-Default backend is in-process. Swap for Redis by implementing WorkingBackend.
+Default backend is in-process. Set ``CAAS_REDIS_URL`` (or pass
+``RedisWorkingBackend``) for a shared Redis CAS+TTL store — see
+``caas.redis_backend``.
 """
 from __future__ import annotations
 

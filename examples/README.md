@@ -25,6 +25,13 @@ python examples/assistants_promotion_flow.py
 python examples/postgres_demo.py
 ```
 
+Knowledge BM25 / keyword / semantic / hybrid (optional Redis Stack):
+
+```bash
+python examples/redis_search_demo.py
+# optional: docker compose up -d redis && export CAAS_REDIS_URL=redis://127.0.0.1:6379/0
+```
+
 ## HTTP samples
 
 ```bash

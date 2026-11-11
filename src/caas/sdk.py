@@ -372,11 +372,13 @@ class CaasClient:
             },
         )
 
-    def search_knowledge(self, query: str, limit: int = 8) -> list:
+    def search_knowledge(
+        self, query: str, limit: int = 8, *, mode: str = "hybrid"
+    ) -> list:
         return self._request(
             "POST",
             "/v1/knowledge/search",
-            json={"query": query, "limit": limit},
+            json={"query": query, "limit": limit, "mode": mode},
         )
 
     def assemble(

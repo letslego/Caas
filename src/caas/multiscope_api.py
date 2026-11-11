@@ -11,13 +11,13 @@ from .context_service import ContextService
 from .factory import open_memory
 from .multiscope import Conflict, Denied, Principal
 
-app = FastAPI(title="CaaS multi-scope", version="0.6")
+app = FastAPI(title="CaaS multi-scope", version="0.7")
 memory = open_memory(
     os.getenv("CAAS_DATABASE_URL")
     or os.getenv("DATABASE_URL")
     or os.getenv("CAAS_SCOPED_DB", "scoped.db")
 )
-context = ContextService(memory)
+context = ContextService(memory, redis_url=os.getenv("CAAS_REDIS_URL"))
 
 
 class Scope(BaseModel):
@@ -401,11 +401,16 @@ def post_knowledge(req: KnowledgeIn, p: Principal = Depends(principal)):
 class KnowledgeSearch(BaseModel):
     query: str
     limit: int = 8
+    mode: str = Field(default="hybrid", pattern="^(hybrid|bm25|keyword|semantic)$")
 
 
 @app.post("/v1/knowledge/search")
 def knowledge_search(req: KnowledgeSearch, p: Principal = Depends(principal)):
-    return run(lambda: context.search_knowledge(p, req.query, limit=req.limit))
+    return run(
+        lambda: context.search_knowledge(
+            p, req.query, limit=req.limit, mode=req.mode
+        )
+    )
 
 
 @app.post("/v1/context:assemble")
