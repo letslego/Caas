@@ -32,6 +32,12 @@ python examples/redis_search_demo.py
 # optional: docker compose up -d redis && export CAAS_REDIS_URL=redis://127.0.0.1:6379/0
 ```
 
+Governed metrics + ontology:
+
+```bash
+python examples/metrics_ontology_demo.py
+```
+
 ## HTTP samples
 
 ```bash

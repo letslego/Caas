@@ -381,6 +381,51 @@ class CaasClient:
             json={"query": query, "limit": limit, "mode": mode},
         )
 
+    def upsert_metric(self, **kwargs: Any) -> dict:
+        return self._request("POST", "/v1/metrics", json=kwargs)
+
+    def get_metric(self, metric_id: str, *, purpose: str = "assistant") -> dict:
+        return self._request(
+            "GET", f"/v1/metrics/{metric_id}", params={"purpose": purpose}
+        )
+
+    def revise_metric(self, metric_id: str, **kwargs: Any) -> dict:
+        return self._request("PATCH", f"/v1/metrics/{metric_id}", json=kwargs)
+
+    def search_metrics(
+        self, query: str, limit: int = 10, *, purpose: str = "assistant"
+    ) -> list:
+        return self._request(
+            "POST",
+            "/v1/metrics:search",
+            json={"query": query, "limit": limit, "purpose": purpose},
+        )
+
+    def upsert_concept(self, **kwargs: Any) -> dict:
+        return self._request("POST", "/v1/ontology/concepts", json=kwargs)
+
+    def get_concept(self, concept_id: str, *, purpose: str = "assistant") -> dict:
+        return self._request(
+            "GET",
+            f"/v1/ontology/concepts/{concept_id}",
+            params={"purpose": purpose},
+        )
+
+    def add_term(self, **kwargs: Any) -> dict:
+        return self._request("POST", "/v1/ontology/terms", json=kwargs)
+
+    def relate_concepts(self, **kwargs: Any) -> dict:
+        return self._request("POST", "/v1/ontology/relate", json=kwargs)
+
+    def search_ontology(
+        self, query: str, limit: int = 10, *, purpose: str = "assistant"
+    ) -> list:
+        return self._request(
+            "POST",
+            "/v1/ontology:search",
+            json={"query": query, "limit": limit, "purpose": purpose},
+        )
+
     def assemble(
         self,
         session_id: str,
@@ -390,6 +435,8 @@ class CaasClient:
         max_chars: int = 8000,
         mode: str = "hybrid",
         include_operational: bool = False,
+        include_metrics: bool = True,
+        include_ontology: bool = True,
     ) -> dict:
         return self._request(
             "POST",
@@ -401,6 +448,8 @@ class CaasClient:
                 "max_chars": max_chars,
                 "mode": mode,
                 "include_operational": include_operational,
+                "include_metrics": include_metrics,
+                "include_ontology": include_ontology,
             },
         )
 

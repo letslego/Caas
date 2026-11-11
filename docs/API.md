@@ -178,6 +178,23 @@ Bounded BFS: `{src_label, dst_label, max_hops?, relation?, …}`.
 
 `mode`: `hybrid` (default) | `bm25` | `keyword` | `semantic`. Hybrid fuses the three channels with Reciprocal Rank Fusion. See [REDIS.md](REDIS.md).
 
+## Governed metrics
+
+### `POST /v1/metrics` — upsert definition `{key,name,description,formula,unit?,grain?,dimensions?,classification?,purpose?,source?}`
+### `GET /v1/metrics/{id}` — by id or key
+### `PATCH /v1/metrics/{id}` — `{expected_version,…}` optimistic revise / deprecate
+### `POST /v1/metrics:search` — `{query,limit?,purpose?}`
+
+## Ontology
+
+### `POST /v1/ontology/concepts` — `{key,preferred_label,definition,concept_type?,synonyms?,…}`
+### `GET /v1/ontology/concepts/{id}` — concept + terms + relations
+### `POST /v1/ontology/terms` — add synonym / preferred term
+### `POST /v1/ontology/relate` — `{src_key,relation,dst_key}`
+### `POST /v1/ontology:search` — `{query,limit?,purpose?}`
+
+See [METRICS_ONTOLOGY.md](METRICS_ONTOLOGY.md).
+
 ## Assemble
 
 ### `POST /v1/context:assemble`
@@ -188,7 +205,9 @@ Bounded BFS: `{src_label, dst_label, max_hops?, relation?, …}`.
   "scopes": [["team","platform"]],
   "max_chars": 8000,
   "mode": "hybrid",
-  "include_operational": false
+  "include_operational": false,
+  "include_metrics": true,
+  "include_ontology": true
 }
 ```
 Returns `{prompt, sections, manifest, timings_ms, chars_remaining}`.

@@ -231,3 +231,36 @@ CREATE TABLE IF NOT EXISTS control_caps (
 CREATE TABLE IF NOT EXISTS kill_switches (
   tenant TEXT PRIMARY KEY, engaged BOOLEAN NOT NULL, reason TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL, updated_by TEXT NOT NULL);
+
+-- Governed metrics + ontology catalogs
+CREATE TABLE IF NOT EXISTS metric_definitions (
+  id TEXT PRIMARY KEY, tenant TEXT NOT NULL, key TEXT NOT NULL,
+  name TEXT NOT NULL, description TEXT NOT NULL, formula TEXT NOT NULL,
+  unit TEXT, grain TEXT, dimensions TEXT NOT NULL DEFAULT '[]',
+  owner TEXT NOT NULL, classification TEXT NOT NULL, purpose TEXT NOT NULL,
+  status TEXT NOT NULL, version INTEGER NOT NULL, source TEXT NOT NULL,
+  created_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (tenant, key));
+CREATE INDEX IF NOT EXISTS idx_metrics_tenant ON metric_definitions (tenant, status);
+CREATE TABLE IF NOT EXISTS metric_revisions (
+  id TEXT NOT NULL, version INTEGER NOT NULL, snapshot TEXT NOT NULL,
+  actor TEXT NOT NULL, at TIMESTAMPTZ NOT NULL, PRIMARY KEY (id, version));
+CREATE TABLE IF NOT EXISTS ontology_concepts (
+  id TEXT PRIMARY KEY, tenant TEXT NOT NULL, key TEXT NOT NULL,
+  preferred_label TEXT NOT NULL, definition TEXT NOT NULL, concept_type TEXT NOT NULL,
+  classification TEXT NOT NULL, purpose TEXT NOT NULL, status TEXT NOT NULL,
+  version INTEGER NOT NULL, owner TEXT NOT NULL, source TEXT NOT NULL,
+  created_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (tenant, key));
+CREATE INDEX IF NOT EXISTS idx_onto_concepts ON ontology_concepts (tenant, status);
+CREATE TABLE IF NOT EXISTS ontology_terms (
+  id TEXT PRIMARY KEY, tenant TEXT NOT NULL, concept_id TEXT NOT NULL,
+  term TEXT NOT NULL, lang TEXT NOT NULL DEFAULT 'en',
+  is_preferred BOOLEAN NOT NULL, status TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_onto_terms ON ontology_terms (tenant, concept_id);
+CREATE TABLE IF NOT EXISTS ontology_relations (
+  id TEXT PRIMARY KEY, tenant TEXT NOT NULL,
+  src_concept_id TEXT NOT NULL, relation TEXT NOT NULL, dst_concept_id TEXT NOT NULL,
+  attrs TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL, version INTEGER NOT NULL,
+  valid_from TIMESTAMPTZ NOT NULL, valid_to TIMESTAMPTZ);
+CREATE INDEX IF NOT EXISTS idx_onto_rels ON ontology_relations (tenant, src_concept_id);

@@ -9,7 +9,9 @@ from .embeddings import default_embedder
 from .episodes import EpisodesMixin
 from .knowledge import KnowledgeMixin
 from .layers_sql import POSTGRES_LAYERS, SQLITE_LAYERS
+from .metrics import MetricsMixin
 from .multiscope import Denied, Principal
+from .ontology import OntologyMixin
 from .ops import OpsMixin
 from .profile import ProfileMixin
 from .redis_backend import open_search_index, open_working_backend
@@ -79,7 +81,9 @@ class _PostgresLayers:
         self.conn.commit()
 
 
-class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
+class ContextService(
+    OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin, MetricsMixin, OntologyMixin
+):
     """Facade over durable Memory/PostgresMemory + hot/warm planes."""
 
     def __init__(
@@ -170,6 +174,50 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
         self._bind_tenant(p)
         return KnowledgeMixin.search_knowledge(self, p, query, **kw)
 
+    def upsert_metric(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return MetricsMixin.upsert_metric(self, p, *args, **kw)
+
+    def get_metric(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return MetricsMixin.get_metric(self, p, *args, **kw)
+
+    def revise_metric(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return MetricsMixin.revise_metric(self, p, *args, **kw)
+
+    def search_metrics(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return MetricsMixin.search_metrics(self, p, *args, **kw)
+
+    def resolve_metrics(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return MetricsMixin.resolve_metrics(self, p, *args, **kw)
+
+    def upsert_concept(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.upsert_concept(self, p, *args, **kw)
+
+    def add_term(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.add_term(self, p, *args, **kw)
+
+    def relate_concepts(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.relate_concepts(self, p, *args, **kw)
+
+    def get_concept(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.get_concept(self, p, *args, **kw)
+
+    def search_ontology(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.search_ontology(self, p, *args, **kw)
+
+    def expand_query_terms(self, p: Principal, *args, **kw):
+        self._bind_tenant(p)
+        return OntologyMixin.expand_query_terms(self, p, *args, **kw)
+
     def reindex_knowledge(self, p: Principal) -> dict[str, int]:
         """Rebuild the searchable index for a tenant from durable SQL chunks."""
         self._bind_tenant(p)
@@ -257,6 +305,8 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
         purpose: str = "assistant",
         mode: str = "hybrid",
         include_operational: bool = False,
+        include_metrics: bool = True,
+        include_ontology: bool = True,
     ) -> dict[str, Any]:
         self._bind_tenant(p)
         profile = self.get_profile(p)
@@ -269,6 +319,18 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
             durable = {"context": "", "items": [], "manifest": []}
         episodes = self.list_episodes(p, limit=10)
         knowledge = self.search_knowledge(p, query, limit=8) if query.strip() else []
+        metrics: list[dict[str, Any]] = []
+        ontology: list[dict[str, Any]] = []
+        if query.strip() and include_metrics:
+            try:
+                metrics = self.resolve_metrics(p, query, limit=5, purpose=purpose)
+            except Denied:
+                metrics = []
+        if query.strip() and include_ontology:
+            try:
+                ontology = self.search_ontology(p, query, limit=5, purpose=purpose)
+            except Denied:
+                ontology = []
         operational = None
         if include_operational:
             operational = {
@@ -285,6 +347,8 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
             durable=durable,
             episodes=episodes,
             knowledge=knowledge,
+            metrics=metrics,
+            ontology=ontology,
             max_chars=max_chars,
             include_operational=include_operational,
             operational=operational,
