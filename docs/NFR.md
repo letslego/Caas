@@ -51,6 +51,8 @@ Industry-shaped NFRs for an enterprise context / memory service. **Targets are d
 | Profile facts + revision cache | Latency / personalization | **Profile** |
 | Episodes | Durable event recall | **Episodic** |
 | Knowledge HNSW+BM25 | Retrieval quality | **Knowledge** (`LocalSearchIndex` / RediSearch: BM25 + keyword + semantic RRF) |
+| Governed metrics / KPI catalog | Semantic consistency | **Metrics** (classification × purpose × version) |
+| Ontology / controlled vocabulary | Semantic consistency | **Ontology** (concepts, terms, relations) |
 | assembleContext | Latency + capacity | **Context compiler** |
 | Caps / kill switch / audit | Security / capacity | **Operational** |
 | ADK Atlas persona | Agent UX | Integration (adapter; persona stays in ADK host) |

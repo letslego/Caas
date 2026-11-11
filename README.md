@@ -13,6 +13,8 @@ Reference implementation of a governed enterprise context layer for agentic syst
 | [docs/SDK.md](docs/SDK.md) | Python SDK + MCP server |
 | [docs/MULTI_SCOPE.md](docs/MULTI_SCOPE.md) | Scopes, ACLs, lifecycle |
 | [docs/POSTGRES.md](docs/POSTGRES.md) | Postgres, pgvector, RLS, outbox |
+| [docs/REDIS.md](docs/REDIS.md) | Redis working memory + hybrid search index |
+| [docs/METRICS_ONTOLOGY.md](docs/METRICS_ONTOLOGY.md) | Governed KPI catalog + ontology |
 | [docs/GRAPH.md](docs/GRAPH.md) | Temporal property graph |
 | [docs/COMPACTION.md](docs/COMPACTION.md) | ADK compaction vs durable memory |
 | [examples/README.md](examples/README.md) | Personal / team / org assistant samples |

@@ -348,13 +348,100 @@ def caas_search_knowledge(
 
 
 @mcp.tool()
+def caas_upsert_metric(
+    key: str,
+    name: str,
+    description: str,
+    formula: str,
+    unit: str = "",
+    grain: str = "",
+    classification: str = "internal",
+) -> str:
+    """Upsert a governed metric definition (KPI catalog)."""
+    try:
+        with _client() as c:
+            return _ok(
+                c.upsert_metric(
+                    key=key,
+                    name=name,
+                    description=description,
+                    formula=formula,
+                    unit=unit or None,
+                    grain=grain or None,
+                    classification=classification,
+                )
+            )
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def caas_search_metrics(query: str, limit: int = 10) -> str:
+    """Search the governed metrics catalog."""
+    try:
+        with _client() as c:
+            return _ok(c.search_metrics(query, limit=limit))
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def caas_upsert_concept(
+    key: str,
+    preferred_label: str,
+    definition: str,
+    concept_type: str = "entity",
+    synonyms_json: str = "[]",
+) -> str:
+    """Upsert an ontology concept with optional synonyms JSON list."""
+    try:
+        synonyms = json.loads(synonyms_json) if synonyms_json else []
+        with _client() as c:
+            return _ok(
+                c.upsert_concept(
+                    key=key,
+                    preferred_label=preferred_label,
+                    definition=definition,
+                    concept_type=concept_type,
+                    synonyms=synonyms,
+                )
+            )
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def caas_relate_concepts(src_key: str, relation: str, dst_key: str) -> str:
+    """Relate two ontology concepts (is_a|part_of|synonym_of|measures|…)."""
+    try:
+        with _client() as c:
+            return _ok(
+                c.relate_concepts(
+                    src_key=src_key, relation=relation, dst_key=dst_key
+                )
+            )
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def caas_search_ontology(query: str, limit: int = 10) -> str:
+    """Search ontology concepts and terms."""
+    try:
+        with _client() as c:
+            return _ok(c.search_ontology(query, limit=limit))
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
 def caas_assemble_context(
     session_id: str,
     query: str,
     scopes_json: str,
     max_chars: int = 8000,
 ) -> str:
-    """Budgeted multi-plane context pack (working+profile+durable+episodes+knowledge)."""
+    """Budgeted multi-plane pack (working+profile+durable+metrics+ontology+episodes+knowledge)."""
     try:
         scopes = [tuple(s) for s in json.loads(scopes_json)]
         with _client() as c:

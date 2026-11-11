@@ -23,17 +23,16 @@ NFRs (latency classes, durability, isolation, security): [NFR.md](NFR.md).
                               │
 ┌─────────────────────────────▼────────────────────────────────────────┐
 │ L3 Context compiler — assemble()                                     │
-│ Budgeted pack: working → profile → durable scopes → episodes →       │
-│ knowledge → (optional) graph neighbors · timings_ms · manifest       │
-└───┬──────────┬──────────┬──────────┬──────────┬──────────┬───────────┘
-    │          │          │          │          │          │
- Working   Profile   Durable    Episodic  Knowledge  Graph/Vectors
- (hot)     (warm)    scoped     events    documents  (pgvector+TPG)
-    │          │          │          │          │          │
-    ▼          └──────────┴──────────┴──────────┴──────────┘
- Redis*                                                    │
- (opt.)                                         Postgres SoR (+ SQLite tests)
-                                                outbox workers
+│ Budgeted pack: working → profile → durable → metrics → ontology →    │
+│ episodes → knowledge → (optional) graph · timings_ms · manifest      │
+└───┬────┬────┬────┬────┬────┬────┬────────────────────────────────────┘
+    │    │    │    │    │    │    │
+ Working Profile Durable Metrics Ontology Episodic Knowledge Graph/Vectors
+ (hot)   (warm)  scoped  KPIs    vocab    events   docs      (pgvector+TPG)
+    │          └──────┴────┴────┴────┴────┴────────────────────────────┘
+    ▼                                                                  │
+ Redis*                                                     Postgres SoR
+ (opt.)                                                     + outbox workers
 ```
 
 \*Redis is optional. The reference ships an in-process CAS+TTL working store and an in-process BM25/keyword/semantic knowledge index. Set `CAAS_REDIS_URL` to use `RedisWorkingBackend` and (with Redis Stack) a RediSearch HASH index — see [REDIS.md](REDIS.md).
@@ -45,6 +44,8 @@ NFRs (latency classes, durability, isolation, security): [NFR.md](NFR.md).
 | **Working** | Recent session turns / tool results | Hot, ephemeral | CAS append; TTL; max turns |
 | **Profile** | Typed per-user facts (`verbosity`, …) | Warm | Upsert / forget; revision bump |
 | **Durable scoped** | personal/team/project/org/agent/task memories | Durable | Versioned write/revise/promote |
+| **Metrics** | Governed KPI / measure definitions | Warm catalog | Upsert / revise; clearance×purpose |
+| **Ontology** | Concepts, terms, synonym/taxonomy links | Warm catalog | Upsert / relate; clearance×purpose |
 | **Episodic** | Timestamped events (decisions, tickets) | Warm/durable | Append + list by time |
 | **Knowledge** | Ingested documents / chunks | Durable + ANN | Ingest; hybrid search |
 | **Graph** | Temporal entities/relations | Durable eventual | Valid-time versions |
@@ -60,10 +61,11 @@ Multi-scope ACL (grants, no inheritance) continues to govern **durable scoped** 
 2. Load working turns for session (hot).  
 3. Load profile facts (warm).  
 4. Retrieve durable memories for requested scopes (authorize each).  
-5. List recent episodes for subject/tenant.  
-6. Search knowledge if `query` present.  
-7. Pack sections under `max_chars` with priority order above.  
-8. Return `{prompt, sections, manifest, timings_ms}`.
+5. Resolve governed metrics + ontology concepts for the query (if enabled).  
+6. List recent episodes for subject/tenant.  
+7. Search knowledge if `query` present.  
+8. Pack sections under `max_chars` with priority order above.  
+9. Return `{prompt, sections, manifest, timings_ms}`.
 
 ### write paths
 
@@ -72,6 +74,8 @@ Multi-scope ACL (grants, no inheritance) continues to govern **durable scoped** 
 | Session turn | `working.append` | Hot only |
 | Preference/fact | `profile.set` | Subject-owned |
 | Durable memory | existing `/v1/memories` | Outbox → vectors/graph |
+| Metric definition | `metrics.upsert` | Versioned catalog |
+| Ontology concept | `ontology.upsert_concept` / `relate` | Controlled vocabulary |
 | Episode | `episodes.record` | Durable event |
 | Document | `knowledge.ingest` | Chunk + embed job |
 | Cap / kill | `ops.*` | Admin/host only |

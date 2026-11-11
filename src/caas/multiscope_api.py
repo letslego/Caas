@@ -11,7 +11,7 @@ from .context_service import ContextService
 from .factory import open_memory
 from .multiscope import Conflict, Denied, Principal
 
-app = FastAPI(title="CaaS multi-scope", version="0.7")
+app = FastAPI(title="CaaS multi-scope", version="0.8")
 memory = open_memory(
     os.getenv("CAAS_DATABASE_URL")
     or os.getenv("DATABASE_URL")
@@ -193,6 +193,74 @@ class AssembleIn(BaseModel):
     purpose: str = "assistant"
     mode: str = Field(default="hybrid", pattern="^(hybrid|lexical|vector)$")
     include_operational: bool = False
+    include_metrics: bool = True
+    include_ontology: bool = True
+
+
+class MetricIn(BaseModel):
+    key: str
+    name: str
+    description: str
+    formula: str
+    unit: str | None = None
+    grain: str | None = None
+    dimensions: list[str] | None = None
+    classification: str = "internal"
+    purpose: str = "assistant"
+    source: str = "catalog"
+
+
+class MetricRevise(BaseModel):
+    expected_version: int
+    name: str | None = None
+    description: str | None = None
+    formula: str | None = None
+    unit: str | None = None
+    grain: str | None = None
+    dimensions: list[str] | None = None
+    classification: str | None = None
+    purpose: str | None = None
+    source: str | None = None
+    deprecate: bool = False
+
+
+class MetricSearch(BaseModel):
+    query: str
+    limit: int = 10
+    purpose: str = "assistant"
+
+
+class ConceptIn(BaseModel):
+    key: str
+    preferred_label: str
+    definition: str
+    concept_type: str = "entity"
+    classification: str = "internal"
+    purpose: str = "assistant"
+    source: str = "ontology"
+    synonyms: list[str] | None = None
+
+
+class TermIn(BaseModel):
+    concept_id: str
+    term: str
+    is_preferred: bool = False
+    lang: str = "en"
+    purpose: str = "assistant"
+
+
+class RelateIn(BaseModel):
+    src_key: str
+    relation: str
+    dst_key: str
+    attrs: dict = Field(default_factory=dict)
+    purpose: str = "assistant"
+
+
+class OntologySearch(BaseModel):
+    query: str
+    limit: int = 10
+    purpose: str = "assistant"
 
 
 class CapsIn(BaseModel):
@@ -212,8 +280,18 @@ def health():
     return {
         "status": "ok",
         "backend": type(memory).__name__,
-        "version": "0.6",
-        "planes": ["working", "profile", "durable", "episodic", "knowledge", "graph", "operational"],
+        "version": "0.8",
+        "planes": [
+            "working",
+            "profile",
+            "durable",
+            "metrics",
+            "ontology",
+            "episodic",
+            "knowledge",
+            "graph",
+            "operational",
+        ],
     }
 
 
@@ -409,6 +487,63 @@ def knowledge_search(req: KnowledgeSearch, p: Principal = Depends(principal)):
     return run(
         lambda: context.search_knowledge(
             p, req.query, limit=req.limit, mode=req.mode
+        )
+    )
+
+
+@app.post("/v1/metrics")
+def post_metric(req: MetricIn, p: Principal = Depends(principal)):
+    return run(lambda: context.upsert_metric(p, **req.model_dump()))
+
+
+@app.get("/v1/metrics/{metric_id}")
+def get_metric(metric_id: str, purpose: str = "assistant", p: Principal = Depends(principal)):
+    return run(lambda: context.get_metric(p, metric_id, purpose=purpose))
+
+
+@app.patch("/v1/metrics/{metric_id}")
+def patch_metric(metric_id: str, req: MetricRevise, p: Principal = Depends(principal)):
+    data = req.model_dump()
+    expected = data.pop("expected_version")
+    return run(lambda: context.revise_metric(p, metric_id, expected, **data))
+
+
+@app.post("/v1/metrics:search")
+def metrics_search(req: MetricSearch, p: Principal = Depends(principal)):
+    return run(
+        lambda: context.search_metrics(
+            p, req.query, limit=req.limit, purpose=req.purpose
+        )
+    )
+
+
+@app.post("/v1/ontology/concepts")
+def post_concept(req: ConceptIn, p: Principal = Depends(principal)):
+    return run(lambda: context.upsert_concept(p, **req.model_dump()))
+
+
+@app.get("/v1/ontology/concepts/{concept_id}")
+def get_concept_api(
+    concept_id: str, purpose: str = "assistant", p: Principal = Depends(principal)
+):
+    return run(lambda: context.get_concept(p, concept_id, purpose=purpose))
+
+
+@app.post("/v1/ontology/terms")
+def post_term(req: TermIn, p: Principal = Depends(principal)):
+    return run(lambda: context.add_term(p, **req.model_dump()))
+
+
+@app.post("/v1/ontology/relate")
+def post_relate(req: RelateIn, p: Principal = Depends(principal)):
+    return run(lambda: context.relate_concepts(p, **req.model_dump()))
+
+
+@app.post("/v1/ontology:search")
+def ontology_search(req: OntologySearch, p: Principal = Depends(principal)):
+    return run(
+        lambda: context.search_ontology(
+            p, req.query, limit=req.limit, purpose=req.purpose
         )
     )
 
