@@ -32,6 +32,14 @@ python examples/redis_search_demo.py
 # optional: docker compose up -d redis && export CAAS_REDIS_URL=redis://127.0.0.1:6379/0
 ```
 
+Full Redis-native context/memory SoR:
+
+```bash
+docker compose up -d redis
+export CAAS_DATABASE_URL=redis://127.0.0.1:6379/0
+python examples/redis_memory_demo.py
+```
+
 ## HTTP samples
 
 ```bash
