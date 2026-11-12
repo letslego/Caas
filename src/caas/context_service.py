@@ -80,7 +80,7 @@ class _PostgresLayers:
 
 
 class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
-    """Facade over durable Memory/PostgresMemory + hot/warm planes."""
+    """Facade over durable Memory/PostgresMemory/RedisMemory + hot/warm planes."""
 
     def __init__(
         self,
@@ -93,18 +93,48 @@ class ContextService(OpsMixin, ProfileMixin, EpisodesMixin, KnowledgeMixin):
     ):
         self.memory = memory
         self.embedder = embedder or getattr(memory, "embedder", None) or default_embedder()
+        mem_name = type(memory).__name__
+        if mem_name == "PostgresMemory":
+            self._layers = _PostgresLayers(memory.conn)
+        elif mem_name == "RedisMemory":
+            self._layers = memory.layers
+        else:
+            self._layers = _SqliteLayers(memory.db)
+
         if working is not None:
             self.working = working
+        elif mem_name == "RedisMemory":
+            from .redis_backend import RedisWorkingBackend
+
+            self.working = WorkingMemory(
+                backend=RedisWorkingBackend(client=memory.client)
+            )
         else:
             backend = open_working_backend(redis_url)
             self.working = WorkingMemory(backend=backend) if backend else WorkingMemory()
-        self.search_index: SearchIndex = search_index or open_search_index(
-            redis_url, embedder=self.embedder
-        )
-        if type(memory).__name__ == "PostgresMemory":
-            self._layers = _PostgresLayers(memory.conn)
+
+        if search_index is not None:
+            self.search_index: SearchIndex = search_index
+        elif mem_name == "RedisMemory":
+            self.search_index = self._open_redis_search(memory, redis_url)
         else:
-            self._layers = _SqliteLayers(memory.db)
+            self.search_index = open_search_index(redis_url, embedder=self.embedder)
+
+    def _open_redis_search(self, memory, redis_url: str | None) -> SearchIndex:
+        """Prefer RediSearch on the memory client; fall back to local / URL open."""
+        from .redis_backend import RedisSearchIndex, RedisSearchUnavailable
+        from .search import LocalSearchIndex
+
+        try:
+            return RedisSearchIndex(client=memory.client, embedder=self.embedder)
+        except RedisSearchUnavailable:
+            pass
+        except Exception:
+            # fakeredis / plain Redis without FT.* — local index is fine.
+            pass
+        if redis_url:
+            return open_search_index(redis_url, embedder=self.embedder)
+        return LocalSearchIndex(self.embedder)
 
     # --- SQL bridge for mixins ---
     def _layer_execute(self, sql: str, params: tuple = ()) -> None:

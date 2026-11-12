@@ -36,18 +36,18 @@ NFRs (latency classes, durability, isolation, security): [NFR.md](NFR.md).
                                                 outbox workers
 ```
 
-\*Redis is optional. The reference ships an in-process CAS+TTL working store and an in-process BM25/keyword/semantic knowledge index. Set `CAAS_REDIS_URL` to use `RedisWorkingBackend` and (with Redis Stack) a RediSearch HASH index — see [REDIS.md](REDIS.md).
+\*Redis is optional as a **sidecar** (`CAAS_REDIS_URL`: working + RediSearch) or as the **native SoR** (`CAAS_DATABASE_URL=redis://…`: `RedisMemory` + Redis-backed profile/episodes/knowledge-meta/ops on the same client). See [REDIS.md](REDIS.md).
 
 ## Memory planes
 
 | Plane | Holds | NFR class | Mutability |
 |---|---|---|---|
-| **Working** | Recent session turns / tool results | Hot, ephemeral | CAS append; TTL; max turns |
-| **Profile** | Typed per-user facts (`verbosity`, …) | Warm | Upsert / forget; revision bump |
-| **Durable scoped** | personal/team/project/org/agent/task memories | Durable | Versioned write/revise/promote |
+| **Working** | Recent session turns / tool results | Hot, ephemeral | CAS append; TTL; max turns (Redis or in-process) |
+| **Profile** | Typed per-user facts (`verbosity`, …) | Warm | Upsert / forget; revision bump (SQL or Redis HASH) |
+| **Durable scoped** | personal/team/project/org/agent/task memories | Durable | Versioned write/revise/promote (SQLite / Postgres / **RedisMemory**) |
 | **Episodic** | Timestamped events (decisions, tickets) | Warm/durable | Append + list by time |
 | **Knowledge** | Ingested documents / chunks | Durable + ANN | Ingest; hybrid search |
-| **Graph** | Temporal entities/relations | Durable eventual | Valid-time versions |
+| **Graph** | Temporal entities/relations | Durable eventual | Valid-time versions (Postgres path) |
 | **Operational** | Audit, step/spend caps, kill switch | Control plane | Append audit; set caps; fail-closed |
 
 Multi-scope ACL (grants, no inheritance) continues to govern **durable scoped** reads/writes. Profile is private to `subject`. Working is keyed by `(tenant, subject, session)`. Knowledge/episodes are tenant-scoped with optional `user_id` restriction.

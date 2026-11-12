@@ -6,7 +6,7 @@ Industry-shaped NFRs for an enterprise context / memory service. **Targets are d
 
 | Attribute | Target (reference) | Mechanism in CaaS |
 |---|---|---|
-| **Availability** | Durable API designed for multi-instance stateless frontends | Postgres as shared SoR; working memory optionally Redis-backed |
+| **Availability** | Durable API designed for multi-instance stateless frontends | Postgres as shared SoR; Redis native SoR or working/index sidecar |
 | **Durability** | RPO ≈ 0 for committed durable writes | Postgres sync commit; outbox before ack returns |
 | **Consistency** | Durable: read-your-writes within a tenant session; Working: CAS / last-writer with TTL | DB transactions; working compare-and-set revision |
 | **Isolation** | Tenant hard wall; scope ACL; classification floor | SQL tenant predicates + RLS hooks; grants; clearance |
@@ -47,7 +47,8 @@ Industry-shaped NFRs for an enterprise context / memory service. **Targets are d
 
 | Memlayer capability | NFR driver | CaaS plane |
 |---|---|---|
-| Redis working memory | Latency / session continuity | **Working** (`RedisWorkingBackend` when `CAAS_REDIS_URL` set) |
+| Redis working memory | Latency / session continuity | **Working** (`RedisWorkingBackend` when Redis configured) |
+| Redis-native context store | Shared-dev / hot multi-instance without Postgres | **Durable + planes** (`RedisMemory` when `CAAS_DATABASE_URL=redis://…`) |
 | Profile facts + revision cache | Latency / personalization | **Profile** |
 | Episodes | Durable event recall | **Episodic** |
 | Knowledge HNSW+BM25 | Retrieval quality | **Knowledge** (`LocalSearchIndex` / RediSearch: BM25 + keyword + semantic RRF) |
