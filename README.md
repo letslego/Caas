@@ -21,11 +21,80 @@ Reference implementation of a governed enterprise context layer for agentic syst
 
 Agent (Google ADK / other) → REST / SDK / MCP → identity/policy → context compiler → scoped memory + federated retrieval (Glean, Databricks, Starburst) → provenance-bearing context manifest.
 
-**Read path:** authenticate → authorize → retrieve from permitted sources → rank and budget → return citations and provenance.
+ADK owns **session-event compaction** and persona UX. CaaS owns **durable scoped memory**, hot/warm planes, retrieval, and budgeted `assemble()`. Never compact authoritative source records. See [docs/COMPACTION.md](docs/COMPACTION.md).
 
-**Write path:** validate scope → durable memory write → asynchronous outbox projection (pgvector + temporal graph) → consolidation and retention.
+### Overall flow (numbered)
 
-ADK owns its session-event compaction; CaaS owns durable memory and enterprise context. Never compact authoritative source records. See [docs/COMPACTION.md](docs/COMPACTION.md).
+```mermaid
+flowchart TB
+  U["1. User / host app"] --> ADK["2. Google ADK agent<br/>session · tools · model loop"]
+
+  ADK -->|"3. before_model_callback"| ASM["4. CaaS assemble()"]
+  ASM --> POL["5. Identity + policy<br/>tenant · grants · clearance · caps"]
+  POL --> W["6. Working — hot turns"]
+  POL --> P["7. Profile — subject facts"]
+  POL --> D["8. Durable scopes"]
+  POL --> E["9. Episodic events"]
+  POL --> K["10. Knowledge docs"]
+
+  D -->|"11. durable search<br/>query + scopes"| DS["scoped memory hits"]
+  K -->|"12. knowledge search<br/>only if query ≠ empty"| IDX["13. Index: BM25 / keyword / semantic / hybrid"]
+  IDX --> KH["knowledge hits"]
+
+  W --> PACK["14. Budgeted pack<br/>working → profile → durable → episodic → knowledge"]
+  P --> PACK
+  DS --> PACK
+  E --> PACK
+  KH --> PACK
+  PACK -->|"15. prompt + manifest"| ADK
+  ADK -->|"16. model + tools"| OUT["17. Assistant response"]
+
+  ADK -->|"18. after_model / after_tool"| WR["19. CaaS writes"]
+  WR --> W
+  WR --> P
+  WR --> D
+  WR --> E
+  WR --> K
+  K -->|"20. ingest projects chunks"| IDX
+  D -->|"21. outbox worker Postgres"| VG["22. pgvector + temporal graph"]
+
+  ADK -->|"23. ADK EventsCompaction ADK-owned"| CMP["24. optional durable write<br/>source=adk-compaction:…"]
+  CMP --> D
+```
+
+### ADK callbacks → memory planes
+
+Host wires ADK callbacks to CaaS (SDK / REST / MCP). Persona stays in ADK; CaaS is the context substrate.
+
+| ADK hook (host) | Typical CaaS call | Planes touched | Notes |
+|---|---|---|---|
+| **before_model_callback** | `assemble(session, query, scopes)` | Working **R**, Profile **R**, Durable **R+search**, Episodic **R**, Knowledge **R+search** | Primary context inject; see search triggers below |
+| **after_model_callback** | `append_turn(session, assistant, …)` | Working **W** | Keep hot transcript aligned with the model reply |
+| **before_tool_callback** | optional `assemble` / `retrieve` refresh | Durable / Knowledge **R** | Use when a tool needs fresh scoped facts |
+| **after_tool_callback** | `append_turn(…, tool, …)` and/or `write_memory` / `record_episode` | Working **W**; Durable / Episodic **W** | Tool I/O in working; promote durable facts explicitly |
+| **after_agent_callback** | `append_turn` / optional `write_memory` | Working **W**; Durable **W** | End-of-turn persistence |
+| **ADK session compaction** | ADK-internal; optional `write_memory(source=adk-compaction:…)` | Durable **W** only if host chooses | Compaction is **not** a CaaS plane; never replace source records |
+| User message ingress (host) | `append_turn(session, user, …)` | Working **W** | Usually before `before_model` |
+| Explicit agent tools / MCP | `write_memory`, `set_profile_fact`, `ingest_document`, `search_knowledge`, … | Per tool | Model-invoked; bind tenant/subject in the host, not from tool args alone |
+
+**R** = read · **W** = write. Operational plane (kill switch / caps) gates **writes** on every mutating call; optional in assemble via `include_operational`.
+
+### When search runs
+
+Search is **not** continuous. It runs only on explicit retrieve/assemble/search paths:
+
+| Trigger | Durable scoped search (`memory.search`) | Knowledge search (`search_knowledge`) |
+|---|---|---|
+| `POST /v1/context:assemble` / `caas_assemble_context` / `ContextService.assemble` | Yes — over requested scopes (ACL + clearance + purpose) | Yes — **only if** `query.strip()` is non-empty |
+| `POST /v1/context:retrieve` / `CaasClient.retrieve` | Yes | No (durable scopes only) |
+| `POST /v1/knowledge/search` / `caas_search_knowledge` | No | Yes — mode `hybrid` \| `bm25` \| `keyword` \| `semantic` |
+| Working / profile / episode list / kill-caps alone | No | No |
+| Knowledge `ingest_document` | No | Index **upsert** only (projection); no query |
+| Outbox worker (Postgres) | No | Embedding / graph projection from durable writes |
+
+**Assemble order** (char budget): working → profile → durable → episodic → knowledge → (optional) operational. Empty `query` still loads working/profile/episodes and runs durable search with no tokens (empty hit set on lexical backends); knowledge search is skipped.
+
+**Modes:** `hybrid` = RRF fusion of BM25 + keyword + semantic (local or RediSearch/HNSW). Details: [docs/REDIS.md](docs/REDIS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Assistant samples (read + write)
 
